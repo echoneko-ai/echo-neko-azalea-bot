@@ -7,6 +7,7 @@ Minecraft bot 「艾可 / Echo_Neko」 based on [Azalea](https://github.com/azal
 - Baritone-derived Azalea pathfinder (`goto`, `RadiusGoal`, ...)
 - Auto login (AuthMeReloaded `/login`), auto-eat, auto-sleep, auto armor, auto tool
 - Defense: retaliate when hurt / flee at low health or from creepers, attack nearby hostile mobs
+- Auto respawn: after death, sends `PerformRespawn` ~1.2s later (also Azalea's built-in AutoRespawnPlugin)
 - Mining tasks: `挖 <block> [count]` — accepts **any** block id (e.g. `poplar_log`, `cherry_leaves`, `minecraft:iron_ore`) or common Chinese names
 - Explore task: `探索`
 - LLM agent (triggered when a chat message contains 「艾可」):
