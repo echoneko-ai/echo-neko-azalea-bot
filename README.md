@@ -77,6 +77,9 @@ The LLM outputs a single JSON line: `{"action":"<name>","args":{...},"chat":"opt
 | `craft` | `token` | craft once at the nearest crafting table |
 | `enchant` | `token` | enchant at the nearest enchanting table |
 | `feed` | – | feed two nearby animals for breeding |
+| `chestlist` (alias `chest`) | – | list every slot of the nearest chest (slot # → item) |
+| `chesttake` | `slot`, `count?` | take items from the specified chest slot (`count=0` = whole stack) |
+| `chestput` | `slot`, `token`, `count?` | put items into the specified chest slot (`count=0` = whole stack) |
 | `eat` | – | eat something |
 | `sleep` | – | sleep in a nearby bed |
 | `chat` | `text` | say something in game chat |
