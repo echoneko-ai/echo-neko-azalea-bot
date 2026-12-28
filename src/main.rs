@@ -1693,6 +1693,9 @@ craft {"token":"stone_pickaxe"}  在附近工作台合成一次
 enchant {"token":"iron_sword"}  附魔
 
 feed  喂两只同类动物繁殖
+chestlist  列出附近箱子每一格的物品
+chesttake {"slot":0,"count":0}  从箱子第 slot 格取出物品(count=0 整组)
+chestput {"slot":0,"token":"cobblestone","count":0}  把背包里的物品放进箱子第 slot 格(count=0 整组)
 
 eat  吃东西
 
@@ -2029,6 +2032,9 @@ async fn exec_action(bot: &Client, state: &State, my_gen: u64, v: &Value, truste
         "enchant" => enchant_action(bot, ctl, my_gen, token).await,
 
         "feed" => feed_action(bot, ctl, my_gen).await,
+        "chestlist" | "chest" => chest_list_action(bot).await,
+        "chesttake" => chest_take_action(bot, args["slot"].as_u64().unwrap_or(0) as usize, count).await,
+        "chestput" => chest_put_action(bot, args["slot"].as_u64().unwrap_or(0) as usize, token, count).await,
 
         _ => format!("未知动作: {action}"),
 
@@ -2444,3 +2450,85 @@ async fn feed_action(bot: &Client, ctl: &Ctl, my_gen: u64) -> String {
 
 }
 
+
+// ================= chest slot-level actions =================
+async fn chest_list_action (bot: &Client) -> String {
+    let pos = match bot.find_block(BlockStates::new([BlockKind::Chest])) { Ok(Some(p)) => p, _ => return "附近没有箱子".into() };
+    bot.goto(RadiusGoal::new(pos, 2.5)).await;
+    let c = match bot.open_container_at(pos).await { Ok(c) => c, Err(_) => return "打不开箱子".into() };
+    let mut lines: Vec<String> = Vec::new();
+    if let Ok(contents) = c.contents() {
+        for (i, sr) in contents.iter().enumerate() {
+            if let Ok(item) = sr.item() {
+                if item.is_empty() { lines.push(format!("#{i}:空")); }
+                else { lines.push(format!("#{i}:{}x{}", item_name(item.kind()), item.count())); }
+            }
+        }
+    }
+    c.close();
+    format!("箱子{pos:?} 共{}格: {}", lines.len(), lines.join(", "))
+}
+
+async fn chest_take_action (bot: &Client, slot: usize, count: u32) -> String {
+    let pos = match bot.find_block(BlockStates::new([BlockKind::Chest])) { Ok(Some(p)) => p, _ => return "附近没有箱子".into() };
+    bot.goto(RadiusGoal::new(pos, 2.5)).await;
+    let c = match bot.open_container_at(pos).await { Ok(c) => c, Err(_) => return "打不开箱子".into() };
+    let contents = match c.contents() { Ok(x) => x, Err(_) => { c.close(); return "读不到箱子".into(); } };
+    if slot >= contents.len() { let n = contents.len(); c.close(); return format!("没有 #{slot} 格 (共 {n} 格)"); }
+    let sr = contents[slot].clone();
+    let item = match sr.item() { Ok(i) => i, Err(_) => { c.close(); return "读不到该格".into(); } };
+    if item.is_empty() { c.close(); return format!("#{slot} 是空的"); }
+    let have = item.count() as u32;
+    let nm = item_name(item.kind());
+    if count == 0 || count >= have {
+        sr.shift_click();
+    } else {
+        sr.left_click();
+        if let Ok(ps) = c.player_slots() {
+            if let Some(empty) = ps.iter().find(|sl| matches!(sl.is_empty(), Ok(true))) {
+                for _ in 0..count { empty.right_click(); }
+            }
+        }
+        sr.left_click();
+    }
+    bot.wait_ticks(3).await;
+    c.close();
+    let took = if count == 0 || count >= have { have } else { count };
+    format!("从 #{slot} 取出了 {nm} x{took}")
+}
+
+async fn chest_put_action (bot: &Client, slot: usize, token: &str, count: u32) -> String {
+    let Some(kind) = item_kind_of(token) else { return format!("未知物品 {token}"); };
+    let pos = match bot.find_block(BlockStates::new([BlockKind::Chest])) { Ok(Some(p)) => p, _ => return "附近没有箱子".into() };
+    bot.goto(RadiusGoal::new(pos, 2.5)).await;
+    let c = match bot.open_container_at(pos).await { Ok(c) => c, Err(_) => return "打不开箱子".into() };
+    let contents = match c.contents() { Ok(x) => x, Err(_) => { c.close(); return "读不到箱子".into(); } };
+    if slot >= contents.len() { let n = contents.len(); c.close(); return format!("没有 #{slot} 格 (共 {n} 格)"); }
+    let target = contents[slot].clone();
+    if let Ok(ti) = target.item() {
+        if !ti.is_empty() && ti.kind() != kind { c.close(); return format!("#{slot} 已有其他物品 {}", item_name(ti.kind())); }
+    }
+    let mut src_opt: Option<u32> = None;
+    let mut have = 0u32;
+    if let Ok(ps) = c.player_slots() {
+        for sl in ps.iter() {
+            if let Ok(it) = sl.item() {
+                if !it.is_empty() && it.kind() == kind { src_opt = Some(sl.index() as u32); have = it.count() as u32; break; }
+            }
+        }
+    }
+    let Some(src_idx) = src_opt else { c.close(); return format!("背包里没有 {token}"); };
+    let src = c.slot_ref_for(src_idx as usize);
+    let n = if count == 0 || count >= have { have } else { count };
+    if n == have {
+        src.left_click();
+        target.left_click();
+    } else {
+        src.left_click();
+        for _ in 0..n { target.right_click(); }
+        src.left_click();
+    }
+    bot.wait_ticks(3).await;
+    c.close();
+    format!("把 {token} x{n} 放进了 #{slot}")
+}
